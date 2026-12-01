@@ -78,15 +78,23 @@ export class Router {
   }
 
   public clear() {
+    // Requests received before the clear still hold the old set: it must be
+    // emptied and replaced, so that they never see the routes added afterwards
     this.routes.clear();
+    this.routes = new Set();
   }
 
   public handle(server: Server) {
     this.port = getServerPort(server);
     const mws = buildMiddlewares(this);
-    mws.push(buildRequestHandler(this, this.emitter));
     server.on('request', (req: Request, res: Response) => {
-      return runMiddlewares(mws.slice(0), req, res).catch(
+      const handler = buildRequestHandler({
+        router: this,
+        routes: this.routes,
+        emitter: this.emitter,
+      });
+
+      return runMiddlewares([...mws, handler], req, res).catch(
         (err: Error & { status?: number }) => {
           if (!res.headersSent) {
             res.statusCode = err.status || 500;
@@ -95,10 +103,6 @@ export class Router {
         },
       );
     });
-  }
-
-  public getRoutes() {
-    return this.routes;
   }
 
   public getHost() {
@@ -150,13 +154,21 @@ function runMiddleware(mw: Middleware, req: Request, res: Response) {
 /**
  * @internal
  */
-function buildRequestHandler(router: Router, emitter: EventEmitter) {
+function buildRequestHandler({
+  router,
+  routes,
+  emitter,
+}: {
+  router: Router;
+  routes: Set<Route>;
+  emitter: EventEmitter;
+}) {
   return (req: Request, res: Response, next: NextFunction) => {
-    registerLogDiff(router, emitter);
-    const route = findRoute(router.getRoutes(), req);
+    registerLogDiff(routes, emitter);
+    const route = findRoute(routes, req);
 
     if (null === route) {
-      replyNotImplemented(router.getRoutes(), res, req, emitter);
+      replyNotImplemented(routes, res, req, emitter);
     } else {
       reply({ router, route, res, req, emitter });
     }
@@ -207,11 +219,12 @@ function reply({
 
   res.end();
 
-  setImmediate(() => emitter.emit(EVENTS.REPLIED, dbg));
+  // nextTick: listeners are called before the client can read the reply
+  process.nextTick(() => emitter.emit(EVENTS.REPLIED, dbg));
 }
 
-function registerLogDiff(router: Router, emitter: EventEmitter) {
-  router.getRoutes().forEach(route => {
+function registerLogDiff(routes: Set<Route>, emitter: EventEmitter) {
+  routes.forEach(route => {
     if (route.shouldLogDiffOn501()) {
       logDiffOn501(emitter, route);
     }
@@ -229,6 +242,7 @@ function buildMiddlewares(router: Router) {
     middlewares.bodyMultipartFormData(),
     middlewares.bodyRaw({ limit: router.getBodyLimit() }),
     middlewares.bodyEmpty(),
+    middlewares.abandonedRequest(),
   ];
 }
 /**
@@ -292,7 +306,8 @@ function replyNotImplemented(
 
   res.end();
 
-  setImmediate(() => emitter.emit(EVENTS.NOT_IMPLEMENTED, dbg));
+  // nextTick: listeners are called before the client can read the reply
+  process.nextTick(() => emitter.emit(EVENTS.NOT_IMPLEMENTED, dbg));
 }
 /**
  * @internal
