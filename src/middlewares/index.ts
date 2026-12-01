@@ -1,3 +1,4 @@
+import { abandonedRequest } from './abandonedRequest';
 import { bodyEmpty } from './bodyEmpty';
 import { bodyJson } from './bodyJson';
 import { bodyRaw } from './bodyRaw';
@@ -8,6 +9,7 @@ import { bodyMultipartFormData } from './bodyMultipartFormData';
  * @internal
  */
 export const middlewares = {
+  abandonedRequest,
   bodyEmpty,
   bodyJson,
   bodyUrlEncoded,
