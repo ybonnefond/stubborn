@@ -1,3 +1,10 @@
+## [7.2.1](https://github.com/ybonnefond/stubborn/compare/v7.2.0...v7.2.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* a stale request no longer uses up a route ([c1b2962](https://github.com/ybonnefond/stubborn/commit/c1b296280a82558409db7b49cb21b989536d8045))
+
 # [7.2.0](https://github.com/ybonnefond/stubborn/compare/v7.1.3...v7.2.0) (2026-11-25)
 
 
